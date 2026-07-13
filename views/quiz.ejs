@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>入群测试 | Leostam MC</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .quiz-container { max-width: 700px; margin: 3rem auto; padding: 0 1.5rem; }
+        .quiz-header { text-align: center; margin-bottom: 2rem; }
+        .quiz-header h1 { font-size: 2rem; margin-bottom: .5rem; }
+        .progress-bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; margin-top: 1rem; }
+        .progress-fill { height: 100%; background: var(--primary); transition: width .3s ease; width: 0%; }
+
+        .question-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 2rem; margin-bottom: 1.5rem; opacity: 0; transform: translateY(10px); animation: fadeIn .4s forwards; }
+        @keyframes fadeIn { to { opacity: 1; transform: translateY(0); } }
+        .q-number { color: var(--primary); font-weight: 700; font-size: .9rem; margin-bottom: .5rem; }
+        .q-text { font-size: 1.1rem; margin-bottom: 1.2rem; line-height: 1.5; }
+        .options { display: flex; flex-direction: column; gap: .6rem; }
+        .option-btn {
+            padding: .8rem 1.2rem; background: var(--bg); border: 1px solid var(--border);
+            border-radius: var(--radius); cursor: pointer; text-align: left; color: var(--text);
+            transition: all .2s; font-size: .95rem;
+        }
+        .option-btn:hover { border-color: var(--primary); background: rgba(74,222,128,.05); }
+        .option-btn.selected { border-color: var(--primary); background: rgba(74,222,128,.15); color: var(--primary); font-weight: 600; }
+
+        .submit-area { text-align: center; margin-top: 2rem; }
+        .btn-submit { padding: .8rem 3rem; font-size: 1.1rem; }
+        .btn-submit:disabled { opacity: .5; cursor: not-allowed; }
+
+        .result-panel { text-align: center; padding: 3rem 2rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+        .score-display { font-size: 4rem; font-weight: 800; margin: 1rem 0; }
+        .score-display.pass { color: var(--primary); }
+        .score-display.fail { color: var(--danger); }
+        .qq-reveal { margin-top: 1.5rem; padding: 1.5rem; background: rgba(74,222,128,.08); border: 1px dashed var(--primary); border-radius: var(--radius); }
+        .qq-reveal .qq-num { font-size: 2rem; font-weight: 800; color: var(--primary); letter-spacing: 2px; }
+
+        .login-hint { text-align: center; padding: 4rem 2rem; color: var(--text-muted); }
+    </style>
+</head>
+<body class="dark-theme">
+    <nav class="navbar">
+        <div class="logo">⚡ Leostam MC</div>
+        <div class="nav-links"><a href="/">← 返回首页</a></div>
+    </nav>
+
+    <% if (!user) { %>
+        <div class="login-hint">
+            <h2>🔒 请先登录</h2>
+            <p style="margin:1rem 0;">入群测试需要账户以记录成绩并防止刷分</p>
+            <a href="/login" class="btn-primary">前往登录 / 注册</a>
+        </div>
+    <% } else { %>
+        <div class="quiz-container">
+            <div class="quiz-header">
+                <h1>🧪 生电知识测试</h1>
+                <p style="color:var(--text-muted)">共10题 · 每题10分 · ≥80分通过</p>
+                <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+            </div>
+
+            <div id="questions-area"></div>
+
+            <div class="submit-area" id="submit-area" style="display:none;">
+                <button class="btn-primary btn-submit" id="submit-btn" onclick="submitQuiz()">提交答卷</button>
+                <p id="submit-msg" style="margin-top:.8rem;font-size:.9rem;"></p>
+            </div>
+
+            <div id="result-area" style="display:none;"></div>
+        </div>
+    <% } %>
+
+    <script>
+        let questions = [];
+        const answers = {};
+
+        async function initQuiz() {
+            const res = await fetch('/quiz/questions');
+            questions = await res.json();
+            renderQuestions();
+        }
+
+        function renderQuestions() {
+            const area = document.getElementById('questions-area');
+            area.innerHTML = questions.map((q, i) => `
+                <div class="question-card" style="animation-delay:${i * 0.05}s">
+                    <div class="q-number">Q${q.id} / ${questions.length}</div>
+                    <div class="q-text">${q.q}</div>
+                    <div class="options">
+                        ${q.options.map((opt, oi) => `
+                            <div class="option-btn" data-qid="${q.id}" data-oidx="${oi}" onclick="selectOption(this)">${opt}</div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+            document.getElementById('submit-area').style.display = 'block';
+        }
+
+        function selectOption(el) {
+            const qid = el.dataset.qid;
+            document.querySelectorAll(`.option-btn[data-qid="${qid}"]`).forEach(b => b.classList.remove('selected'));
+            el.classList.add('selected');
+            answers[qid] = parseInt(el.dataset.oidx);
+
+            // 更新进度条
+            const answered = Object.keys(answers).length;
+            document.getElementById('progress').style.width = `${(answered / questions.length) * 100}%`;
+        }
+
+        async function submitQuiz() {
+            if (Object.keys(answers).length < questions.length) {
+                document.getElementById('submit-msg').textContent = '⚠️ 还有题目未完成';
+                document.getElementById('submit-msg').style.color = 'var(--danger)';
+                return;
+            }
+
+            const btn = document.getElementById('submit-btn');
+            btn.disabled = true; btn.textContent = '评分中...';
+
+            try {
+                const res = await fetch('/quiz/submit', {
+                    method: 'POST',
+                    body: JSON.stringify({ answers }),
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const data = await res.json();
+
+                if (data.error) {
+                    document.getElementById('submit-msg').textContent = data.error;
+                    document.getElementById('submit-msg').style.color = 'var(--danger)';
+                    btn.disabled = false; btn.textContent = '提交答卷';
+                    return;
+                }
+
+                showResult(data);
+            } catch (err) {
+                document.getElementById('submit-msg').textContent = '网络错误，请重试';
+                btn.disabled = false; btn.textContent = '提交答卷';
+            }
+        }
+
+        function showResult(data) {
+            document.getElementById('questions-area').style.display = 'none';
+            document.getElementById('submit-area').style.display = 'none';
+            document.getElementById('progress').style.width = '100%';
+
+            const resultArea = document.getElementById('result-area');
+            resultArea.style.display = 'block';
+
+            let html = `<div class="result-panel">
+                <h2>${data.passed ? '🎉 测试通过' : '😞 未通过'}</h2>
+                <div class="score-display ${data.passed ? 'pass' : 'fail'}">${data.score}<span style="font-size:1.5rem;color:var(--text-muted)">/100</span></div>
+                <p>${data.message}</p>`;
+
+            if (data.passed && data.qqGroup) {
+                html += `<div class="qq-reveal">
+                    <p style="margin-bottom:.5rem;color:var(--text-muted)">🎊 以下是入群方式</p>
+                    <div class="qq-num">${data.qqGroup}</div>
+                    <p style="margin-top:.5rem;font-size:.85rem;color:var(--text-muted)">申请时请注明你的用户名: <%= user.username %></p>
+                </div>`;
+            } else if (!data.passed) {
+                html += `<button class="btn-primary" style="margin-top:1.5rem" onclick="location.reload()">重新测试</button>`;
+            }
+
+            html += `</div>`;
+            resultArea.innerHTML = html;
+        }
+
+        // 初始化
+        initQuiz();
+    </script>
+</body>
+</html>

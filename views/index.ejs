@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Leostam | 生电技术服务器</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="dark-theme">
+    <nav class="navbar">
+        <div class="logo">⚡ Leostam MC</div>
+        <div class="nav-links">
+            <a href="/" class="active">首页</a>
+            <a href="/quiz">入群测试</a>
+            <% if (user && user.role === 'admin') { %>
+                <a href="/admin" class="admin-link">管理后台</a>
+            <% } %>
+            <% if (user) { %>
+                <span class="user-greeting"><%= user.username %></span>
+                <button onclick="logout()" class="btn-sm">登出</button>
+            <% } else { %>
+                <a href="/login" class="btn-primary">登录 / 注册</a>
+            <% } %>
+        </div>
+    </nav>
+
+    <header class="hero">
+        <h1>探索红石的极限</h1>
+        <p class="subtitle"><%= site.intro %></p>
+
+        <div class="server-status-card">
+            <div class="status-indicator <%= status.online ? 'online' : 'offline' %>"></div>
+            <div class="status-info">
+                <span class="ip"><%= site.server_ip %></span>
+                <span class="players"><%= status.players %> / <%= status.max %> 在线</span>
+            </div>
+            <button class="btn-copy" onclick="copyIP()">复制地址</button>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- 坐标与信息卡片 -->
+        <section class="grid-3">
+            <div class="card">
+                <h3>🌍 主世界</h3>
+                <p><%= site.overworld_coords %></p>
+            </div>
+            <div class="card">
+                <h3>🔥 下界</h3>
+                <p><%= site.nether_coords %></p>
+            </div>
+            <div class="card">
+                <h3>🌌 末地</h3>
+                <p><%= site.end_coords %></p>
+            </div>
+        </section>
+
+        <!-- 管理团队 & QQ群 -->
+        <section class="info-section">
+            <div class="card full-width">
+                <h3>👥 管理团队</h3>
+                <p><%= site.staff_list %></p>
+            </div>
+            <div class="card full-width highlight">
+                <h3>💬 玩家交流群</h3>
+                <p class="qq-number">群号: <%= site.qq_group %></p>
+                <small>⚠️ 入群需通过生电知识测试，请点击导航栏“入群测试”</small>
+            </div>
+        </section>
+
+        <!-- 博客/通知栏 -->
+        <section class="blog-section">
+            <h2>📢 最新公告</h2>
+            <% if (posts.length === 0) { %>
+                <p class="empty">暂无公告</p>
+            <% } else { %>
+                <div class="post-list">
+                    <% posts.forEach(post => { %>
+                        <article class="post-item">
+                            <time><%= new Date(post.created_at).toLocaleDateString() %></time>
+                            <h4><%= post.title %></h4>
+                            <p><%= post.content.substring(0, 100) %>...</p>
+                            <span class="author">By <%= post.author %></span>
+                        </article>
+                    <% }) %>
+                </div>
+            <% } %>
+        </section>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 Leostam Minecraft Server. Managed by iced_Galaxy.</p>
+    </footer>
+
+    <script>
+        function copyIP() {
+            navigator.clipboard.writeText('<%= site.server_ip %>');
+            alert('服务器地址已复制!');
+        }
+        async function logout() {
+            await fetch('/auth/logout', { method: 'POST' });
+            location.reload();
+        }
+    </script>
+</body>
+</html>
